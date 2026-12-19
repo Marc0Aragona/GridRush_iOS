@@ -1,0 +1,2041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Grid Rush" />
+  <title>Grid Rush 9x7 — Pure Arcade</title>
+  <style>
+    :root {
+      --bg-app: #0b0d13;
+      --bg-panel: #141822;
+      --bg-cell: #1b2130;
+      --border-subtle: #273044;
+      --text-main: #f3f6fc;
+      --text-muted: #8b95ad;
+      --gold: #ffd700;
+      --cyan: #00e5ff;
+      --xp-green: #00e676;
+      --danger: #ff1744;
+      --lightning: #ffd600;
+      --freeze: #29b6f6;
+      --eagle: #00e676;
+      --heart: #ff2e63;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: #050609;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      touch-action: none;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Portrait 9:16 container */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      max-width: calc(100vh * 9 / 16);
+      max-width: calc(100dvh * 9 / 16);
+      max-height: 100vh;
+      max-height: 100dvh;
+      background: var(--bg-app);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.85);
+    }
+
+    @media (max-aspect-ratio: 9/16) {
+      #app {
+        max-width: 100vw;
+      }
+    }
+
+    /* Final Phase screen edge tension effect */
+    #final-phase-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 35;
+      box-shadow: inset 0 0 48px rgba(255, 45, 85, 0.55), inset 0 0 18px rgba(255, 145, 0, 0.35);
+      transition: opacity 0.4s ease;
+    }
+    #app.final-phase #final-phase-vignette {
+      opacity: 1;
+      animation: finalVignettePulse 1.4s infinite alternate ease-in-out;
+    }
+    @keyframes finalVignettePulse {
+      from { box-shadow: inset 0 0 36px rgba(255, 45, 85, 0.35), inset 0 0 12px rgba(255, 145, 0, 0.2); }
+      to   { box-shadow: inset 0 0 64px rgba(255, 45, 85, 0.72), inset 0 0 24px rgba(255, 145, 0, 0.45); }
+    }
+
+    /* Screen flashes */
+    #damage-flash {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 23, 68, 0.34);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 40;
+      transition: opacity 0.18s ease-out;
+    }
+    #damage-flash.active {
+      opacity: 1;
+      transition: none;
+    }
+
+    #lightning-flash {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 234, 0, 0.24);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 39;
+      transition: opacity 0.22s ease-out;
+    }
+    #lightning-flash.active {
+      opacity: 1;
+      transition: none;
+    }
+
+    /* Phase Banners (Final Phase / Clear The Board) */
+    #phase-banner {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 38;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.75);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    #phase-banner.visible {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+    #phase-banner.banner-final {
+      background: linear-gradient(90deg, #d50000, #ff6d00);
+      color: #ffffff;
+      border: 1.5px solid #ffab40;
+    }
+    #phase-banner.banner-clear {
+      background: linear-gradient(90deg, #ffd700, #ff9100);
+      color: #1f1400;
+      border: 1.5px solid #fff59d;
+      box-shadow: 0 0 22px rgba(255, 215, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.75);
+      animation: clearBannerPulse 1.0s infinite alternate ease-in-out;
+    }
+    @keyframes clearBannerPulse {
+      from { transform: translateX(-50%) scale(0.98); }
+      to   { transform: translateX(-50%) scale(1.04); }
+    }
+
+    /* 1. HEADER */
+    #header {
+      flex-shrink: 0;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .header-top {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Lives */
+    .lives-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 1px;
+    }
+    .lives-label {
+      font-size: 8px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      line-height: 1;
+    }
+    #lives-container {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      justify-content: flex-start;
+    }
+
+    .heart {
+      width: 17px;
+      height: 17px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      line-height: 1;
+      color: var(--heart);
+      filter: drop-shadow(0 0 4px rgba(255, 46, 99, 0.45));
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .heart.lost {
+      color: #2c3345;
+      filter: none;
+      transform: scale(0.84);
+    }
+
+    /* Player Level Badge */
+    #player-level-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: linear-gradient(145deg, #1f2738, #141925);
+      border: 1.5px solid var(--cyan);
+      border-radius: 10px;
+      padding: 2px 14px;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.18);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    #player-level-badge.level-pop {
+      transform: scale(1.14);
+      box-shadow: 0 0 22px rgba(0, 230, 118, 0.7);
+      border-color: var(--xp-green);
+    }
+    #player-level-badge.is-max {
+      border-color: var(--gold);
+      box-shadow: 0 0 16px rgba(255, 215, 0, 0.45);
+    }
+    .lvl-label {
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--cyan);
+      text-transform: uppercase;
+      line-height: 1.1;
+    }
+    #player-level-badge.is-max .lvl-label {
+      color: var(--gold);
+    }
+    #header-level-val {
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 1.1;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+    #player-level-badge.is-max #header-level-val {
+      color: var(--gold);
+    }
+
+    /* Timer (Top Right) */
+    .timer-slot {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+    #timer-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 9px;
+      border-radius: 9px;
+      background: #10141e;
+      border: 1px solid #2b354b;
+      color: #e2e8f5;
+      font-size: 13px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    #timer-indicator.frozen {
+      border-color: var(--freeze);
+      color: #80d8ff;
+      box-shadow: 0 0 10px rgba(41, 182, 246, 0.35);
+    }
+
+    /* XP Bar Row */
+    .xp-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .xp-tag {
+      font-size: 10px;
+      font-weight: 900;
+      color: var(--xp-green);
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
+    .xp-track {
+      position: relative;
+      flex: 1;
+      height: 14px;
+      background: #0d111a;
+      border: 1px solid #28344a;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    #xp-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #00c853, #00e676, #69f0ae);
+      border-radius: 999px;
+      transition: width 0.15s ease-out;
+    }
+    #xp-text {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9.5px;
+      font-weight: 900;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 2. PLAY AREA (9x7 GRID) */
+    #play-area {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 8px calc(12px + env(safe-area-inset-bottom, 0px));
+      position: relative;
+    }
+
+    #grid-frame {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px;
+      border-radius: 14px;
+      background: #121620;
+      border: 2.5px solid var(--border-subtle);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    #grid-frame.danger-active {
+      border-color: var(--danger);
+      animation: dangerPulse 0.6s infinite alternate ease-in-out;
+    }
+    #grid-frame.freeze-active {
+      border-color: var(--freeze);
+      box-shadow: 0 0 26px rgba(41, 182, 246, 0.7), inset 0 0 22px rgba(41, 182, 246, 0.3);
+    }
+    #grid-frame.danger-active.freeze-active {
+      border-color: var(--danger);
+      box-shadow: 0 0 22px rgba(41, 182, 246, 0.65), 0 0 24px rgba(255, 23, 68, 0.75);
+    }
+
+    #freeze-veil {
+      position: absolute;
+      inset: 0;
+      border-radius: 12px;
+      background: radial-gradient(circle, rgba(41, 182, 246, 0.04) 45%, rgba(0, 229, 255, 0.22) 100%);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      z-index: 8;
+    }
+    #grid-frame.freeze-active #freeze-veil {
+      opacity: 1;
+    }
+
+    @keyframes dangerPulse {
+      from { box-shadow: 0 0 8px rgba(255, 23, 68, 0.35), inset 0 0 8px rgba(255, 23, 68, 0.18); }
+      to   { box-shadow: 0 0 26px rgba(255, 23, 68, 0.85), inset 0 0 18px rgba(255, 23, 68, 0.4); }
+    }
+
+    #grid-badges {
+      position: absolute;
+      top: -12px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .grid-badge {
+      display: none;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+      font-variant-numeric: tabular-nums;
+    }
+    #freeze-badge {
+      background: linear-gradient(90deg, #0288d1, #00e5ff);
+      color: #031926;
+    }
+    #freeze-badge.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #eagle-badge {
+      background: linear-gradient(90deg, #00c853, #69f0ae);
+      color: #03210e;
+    }
+    #eagle-badge.visible {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      grid-template-rows: repeat(9, 1fr);
+      gap: 4px;
+      width: 100%;
+      height: 100%;
+      position: relative;
+      z-index: 5;
+      touch-action: none;
+    }
+
+    .cell {
+      position: relative;
+      background: var(--bg-cell);
+      border-radius: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255, 255, 255, 0.04);
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    /* Eagle Eye Target Highlight */
+    .cell.eagle-target {
+      z-index: 6;
+    }
+    .cell.eagle-target::after {
+      content: "";
+      position: absolute;
+      inset: -2px;
+      border-radius: 8px;
+      border: 2.5px solid #69f0ae;
+      box-shadow: 0 0 10px rgba(0, 230, 118, 0.9), inset 0 0 8px rgba(255, 255, 255, 0.65);
+      pointer-events: none;
+      animation: eaglePulse 0.55s infinite alternate ease-in-out;
+    }
+    @keyframes eaglePulse {
+      from {
+        border-color: #00e676;
+        box-shadow: 0 0 6px rgba(0, 230, 118, 0.7), inset 0 0 4px rgba(255, 255, 255, 0.4);
+      }
+      to {
+        border-color: #ffffff;
+        box-shadow: 0 0 14px rgba(105, 240, 174, 1), inset 0 0 10px rgba(255, 255, 255, 0.85);
+      }
+    }
+
+    /* Protagonist Center Cell [4,3] */
+    .cell.protagonist {
+      background: radial-gradient(circle at 50% 35%, #1d3c52, #0e1d2b);
+      border: 2px solid var(--cyan);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.35), inset 0 0 8px rgba(0, 229, 255, 0.2);
+      flex-direction: column;
+      pointer-events: none;
+      cursor: default;
+    }
+    .cell.protagonist.is-max {
+      background: radial-gradient(circle at 50% 35%, #3d3000, #1a1300);
+      border-color: var(--gold);
+      box-shadow: 0 0 16px rgba(255, 215, 0, 0.55), inset 0 0 10px rgba(255, 215, 0, 0.25);
+    }
+    .hero-tag {
+      font-size: 7.5px;
+      font-weight: 800;
+      color: var(--cyan);
+      letter-spacing: 0.5px;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+    .cell.protagonist.is-max .hero-tag {
+      color: var(--gold);
+    }
+    .hero-lvl {
+      font-size: 15px;
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .hero-lvl.is-max {
+      font-size: 10.5px;
+      color: var(--gold);
+    }
+
+    /* Enemy Tile */
+    .enemy {
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 15px;
+      color: #ffffff;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 4px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+      font-variant-numeric: tabular-nums;
+      animation: tilePop 0.16s cubic-bezier(0.22, 1.4, 0.36, 1);
+    }
+
+    /* Color coding every 10 levels */
+    .enemy.tier-1  { background: #64748B; color: #FFFFFF; }
+    .enemy.tier-10 { background: #0D9488; color: #FFFFFF; }
+    .enemy.tier-20 { background: #2563EB; color: #FFFFFF; }
+    .enemy.tier-30 { background: #7C3AED; color: #FFFFFF; }
+    .enemy.tier-40 { background: #DB2777; color: #FFFFFF; }
+    .enemy.tier-50 { background: #FACC15; color: #111827; text-shadow: none; }
+    .enemy.tier-60 { background: #EA580C; color: #FFFFFF; }
+    .enemy.tier-70 { background: #EF4444; color: #FFFFFF; }
+    .enemy.tier-80 { background: #991B1B; color: #FFFFFF; }
+    .enemy.tier-90 {
+      background: #27090E;
+      color: #FFFFFF;
+      border: 2px solid #FF3B30;
+    }
+    .enemy.tier-max {
+      background: #000000;
+      color: #FFD700;
+      border: 2px solid #FFD700;
+      font-size: 10.5px;
+      letter-spacing: 0.4px;
+      text-shadow: 0 0 6px rgba(255, 215, 0, 0.55);
+      box-shadow: inset 0 0 8px rgba(255, 215, 0, 0.25), 0 0 8px rgba(255, 215, 0, 0.3);
+    }
+
+    #grid-frame.freeze-active .enemy {
+      box-shadow: inset 0 0 0 1.5px rgba(128, 216, 255, 0.65), 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Indestructible White Block */
+    .white-block {
+      width: 100%;
+      height: 100%;
+      border-radius: 6px;
+      background: linear-gradient(145deg, #ffffff 0%, #dbe4f0 100%);
+      border: 2px solid #94a3b8;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.9), inset 0 -2px 4px rgba(100, 116, 139, 0.35), 0 2px 5px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      animation: tilePop 0.18s cubic-bezier(0.22, 1.4, 0.36, 1);
+      position: relative;
+    }
+    .white-block::after {
+      content: "";
+      width: 52%;
+      height: 52%;
+      border-radius: 3px;
+      border: 2px solid rgba(100, 116, 139, 0.45);
+      background: rgba(255, 255, 255, 0.5);
+    }
+    #grid-frame.clear-board-active .white-block {
+      border-color: var(--gold);
+      box-shadow: 0 0 10px rgba(255, 215, 0, 0.55), inset 0 0 6px rgba(255, 215, 0, 0.35);
+    }
+
+    /* Bonus Grid Power-Ups (Instant Effect) */
+    .bonus-item {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      animation: tilePop 0.18s cubic-bezier(0.22, 1.4, 0.36, 1), bonusPulse 0.9s infinite alternate ease-in-out;
+    }
+    .bonus-item.bonus-heart {
+      background: radial-gradient(circle, rgba(255, 46, 99, 0.34) 0%, rgba(30, 14, 24, 0.95) 85%);
+      box-shadow: inset 0 0 10px rgba(255, 46, 99, 0.35);
+    }
+    .bonus-item.bonus-freeze {
+      background: radial-gradient(circle, rgba(0, 229, 255, 0.32) 0%, rgba(12, 26, 38, 0.95) 85%);
+      box-shadow: inset 0 0 10px rgba(0, 229, 255, 0.35);
+    }
+    .bonus-item.bonus-lightning {
+      background: radial-gradient(circle, rgba(255, 214, 0, 0.34) 0%, rgba(36, 30, 10, 0.95) 85%);
+      box-shadow: inset 0 0 10px rgba(255, 214, 0, 0.38);
+    }
+    .bonus-item.bonus-eagle {
+      background: radial-gradient(circle, rgba(0, 230, 118, 0.34) 0%, rgba(10, 32, 20, 0.95) 85%);
+      box-shadow: inset 0 0 10px rgba(0, 230, 118, 0.38);
+    }
+    .bonus-item.bonus-levelup {
+      background: radial-gradient(circle, rgba(255, 215, 0, 0.52) 0%, rgba(48, 34, 4, 0.96) 85%);
+      box-shadow: inset 0 0 12px rgba(255, 215, 0, 0.6), 0 0 10px rgba(255, 215, 0, 0.45);
+    }
+    .bonus-item.bonus-skull {
+      background: radial-gradient(circle, rgba(255, 23, 68, 0.48) 0%, rgba(28, 6, 10, 0.98) 85%);
+      box-shadow: inset 0 0 12px rgba(255, 23, 68, 0.65), 0 0 8px rgba(255, 23, 68, 0.45);
+    }
+
+    .bonus-icon {
+      font-size: 17px;
+      line-height: 1;
+      z-index: 2;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
+    }
+    .bonus-levelup .bonus-icon {
+      font-size: 15px;
+    }
+    .bonus-sub {
+      font-size: 7.5px;
+      font-weight: 900;
+      color: #fff3b0;
+      line-height: 1;
+      margin-top: 1px;
+      z-index: 2;
+      text-shadow: 0 1px 2px #000;
+    }
+
+    .bonus-ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    .bonus-ring-bg {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.14);
+      stroke-width: 2.5;
+    }
+    .bonus-ring-fg {
+      fill: none;
+      stroke-width: 2.8;
+      stroke-linecap: round;
+      stroke-dasharray: 100;
+      stroke-dashoffset: 0;
+    }
+    .bonus-heart .bonus-ring-fg { stroke: #ff2e63; }
+    .bonus-freeze .bonus-ring-fg { stroke: #00e5ff; }
+    .bonus-lightning .bonus-ring-fg { stroke: #ffd600; }
+    .bonus-eagle .bonus-ring-fg { stroke: #00e676; }
+    .bonus-levelup .bonus-ring-fg { stroke: #ffd700; }
+    .bonus-skull .bonus-ring-fg { stroke: #ff1744; }
+
+    @keyframes bonusPulse {
+      from { transform: scale(0.93); }
+      to   { transform: scale(1.03); }
+    }
+
+    @keyframes tilePop {
+      0%   { transform: scale(0.45); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes enemyShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px) rotate(-3deg); }
+      40% { transform: translateX(5px) rotate(3deg); }
+      60% { transform: translateX(-4px) rotate(-2deg); }
+      80% { transform: translateX(4px) rotate(2deg); }
+    }
+    .enemy.shake, .white-block.shake {
+      animation: enemyShake 0.28s ease-in-out;
+    }
+
+    /* FX Layer */
+    .fx-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: visible;
+      z-index: 25;
+    }
+
+    .death-burst {
+      position: absolute;
+      border-radius: 7px;
+      pointer-events: none;
+      animation: deathBurstAnim 0.22s ease-out forwards;
+    }
+    @keyframes deathBurstAnim {
+      0%   { transform: scale(1); opacity: 0.85; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+
+    .float-text {
+      position: absolute;
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--xp-green);
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+      white-space: nowrap;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      animation: floatUp 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .float-text.lightning-fx {
+      color: #ffea00;
+      font-size: 13px;
+      text-shadow: 0 0 8px rgba(255, 214, 0, 0.75), 0 2px 4px rgba(0, 0, 0, 0.95);
+    }
+    .float-text.error-fx {
+      color: #ff4569;
+      font-size: 13.5px;
+    }
+    .float-text.bonus-fx {
+      color: var(--gold);
+      font-size: 13px;
+    }
+    .float-text.freeze-fx {
+      color: #80d8ff;
+      font-size: 13px;
+    }
+    .float-text.eagle-fx {
+      color: #69f0ae;
+      font-size: 13px;
+    }
+
+    @keyframes floatUp {
+      0%   { transform: translate(-50%, -30%) scale(0.8); opacity: 1; }
+      35%  { transform: translate(-50%, -95%) scale(1.1); opacity: 1; }
+      100% { transform: translate(-50%, -180%) scale(0.95); opacity: 0; }
+    }
+
+    /* OVERLAY SCREENS */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 10, 16, 0.92);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 50;
+      text-align: center;
+    }
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay-card {
+      width: 100%;
+      max-width: 340px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 24px 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .overlay-title {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      line-height: 1.1;
+    }
+    .title-start {
+      background: linear-gradient(90deg, var(--cyan), #00e676);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .title-win {
+      color: var(--gold);
+      text-shadow: 0 0 18px rgba(255, 215, 0, 0.45);
+    }
+    .title-lose {
+      color: var(--danger);
+      text-shadow: 0 0 18px rgba(255, 23, 68, 0.45);
+    }
+
+    .overlay-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .stats-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      background: #10141d;
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+    }
+    .stat-label {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .stat-val {
+      color: #fff;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cta-btn {
+      width: 100%;
+      padding: 15px 20px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #00e5ff 0%, #2979ff 100%);
+      color: #07101d;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      cursor: pointer;
+      touch-action: manipulation;
+      box-shadow: 0 6px 20px rgba(0, 229, 255, 0.35);
+      transition: transform 0.08s ease;
+    }
+    .cta-btn:active {
+      transform: scale(0.96);
+    }
+    .cta-btn.win-btn {
+      background: linear-gradient(135deg, #ffe57f 0%, #ffab00 100%);
+      color: #291a00;
+      box-shadow: 0 6px 20px rgba(255, 171, 0, 0.38);
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="final-phase-vignette"></div>
+    <div id="damage-flash"></div>
+    <div id="lightning-flash"></div>
+
+    <!-- 1. HEADER -->
+    <header id="header">
+      <div class="header-top">
+        <div class="lives-wrap">
+          <span class="lives-label">LIVES</span>
+          <div id="lives-container" aria-label="Lives"></div>
+        </div>
+
+        <div id="player-level-badge">
+          <span class="lvl-label">LVL</span>
+          <span id="header-level-val">1</span>
+        </div>
+
+        <div class="timer-slot">
+          <div id="timer-indicator" aria-label="Time">⏱ <span id="header-timer-val">00:00.0</span></div>
+        </div>
+      </div>
+
+      <div class="xp-row">
+        <span class="xp-tag">XP</span>
+        <div class="xp-track">
+          <div id="xp-fill"></div>
+          <span id="xp-text">0 / 25</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 2. PLAY AREA (9x7 GRID) -->
+    <main id="play-area">
+      <div id="phase-banner"></div>
+      <div id="grid-frame">
+        <div id="freeze-veil"></div>
+        <div id="grid-badges">
+          <div id="eagle-badge" class="grid-badge">👁️ EAGLE EYE <span id="eagle-timer-text">4.0s</span></div>
+          <div id="freeze-badge" class="grid-badge">❄️ FROZEN <span id="freeze-timer-text">5.0s</span></div>
+        </div>
+        <div id="grid"></div>
+        <div id="fx-layer" class="fx-layer"></div>
+      </div>
+    </main>
+
+    <!-- START OVERLAY -->
+    <section id="start-overlay" class="overlay">
+      <div class="overlay-card">
+        <h1 class="overlay-title title-start">GRID RUSH 9x7</h1>
+        <p class="overlay-subtitle">
+          Tap enemies with level <strong>&le;</strong> yours to earn <strong>XP</strong> and level up automatically.<br><br>
+          Tap instant power-ups on the grid (<strong>Freeze</strong>, <strong>Lightning</strong>, <strong>Eagle Eye</strong>, <strong>Heart</strong>, <strong>+1 Level</strong>), avoid the <strong>Skull</strong> trap, survive the Final Phase at Lv 90, and clear the board at <strong>MAX</strong> level!
+        </p>
+        <button id="btn-start" class="cta-btn" type="button">PLAY</button>
+      </div>
+    </section>
+
+    <!-- END OVERLAY (VICTORY / GAME OVER) -->
+    <section id="end-overlay" class="overlay hidden">
+      <div class="overlay-card">
+        <h1 id="end-title" class="overlay-title">GAME OVER</h1>
+        <p id="end-reason" class="overlay-subtitle"></p>
+        <div class="stats-grid">
+          <div class="stat-row">
+            <span class="stat-label">Time</span>
+            <span id="stat-time" class="stat-val">00:00.0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Level Reached</span>
+            <span id="stat-level" class="stat-val">1</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">Enemies Defeated</span>
+            <span id="stat-kills" class="stat-val">0</span>
+          </div>
+        </div>
+        <button id="btn-restart" class="cta-btn" type="button">PLAY AGAIN</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // --- CONSTANTS ---
+      const GRID_ROWS = 9;
+      const GRID_COLS = 7;
+      const TOTAL_CELLS = GRID_ROWS * GRID_COLS; // 63
+      const CENTER_INDEX = Math.floor(GRID_ROWS / 2) * GRID_COLS + Math.floor(GRID_COLS / 2); // [4,3] = 31
+      const DANGER_THRESHOLD = 47;
+      const MAX_LEVEL = 100;
+      const FINAL_PHASE_LEVEL = 90;
+      const MAX_FINAL_WHITE_BLOCKS = 12;
+      const FINAL_WHITE_BLOCK_INTERVAL = 4.5;
+      const MAX_LIVES = 5;
+
+      const FREEZE_DURATION = 5.0;
+      const EAGLE_EYE_DURATION = 4.0;
+      const LIGHTNING_MAX_TARGETS = 5;
+
+      const BONUS_SPAWN_MIN = 7.0;
+      const BONUS_SPAWN_MAX = 10.0;
+      const BONUS_INSTANT_LIFETIME = 4.0;
+      const BONUS_HEART_LIFETIME = 3.0;
+      const BONUS_LEVELUP_LIFETIME = 3.0;
+      const BONUS_SKULL_LIFETIME = 4.0;
+      const SKULL_SAFE_TAP_WINDOW = 0.4;
+
+      // --- DOM REFERENCES ---
+      const appEl = document.getElementById('app');
+      const damageFlashEl = document.getElementById('damage-flash');
+      const lightningFlashEl = document.getElementById('lightning-flash');
+      const phaseBannerEl = document.getElementById('phase-banner');
+
+      const livesContainerEl = document.getElementById('lives-container');
+      const playerLevelBadgeEl = document.getElementById('player-level-badge');
+      const headerLevelValEl = document.getElementById('header-level-val');
+      const timerIndicatorEl = document.getElementById('timer-indicator');
+      const headerTimerValEl = document.getElementById('header-timer-val');
+      const xpFillEl = document.getElementById('xp-fill');
+      const xpTextEl = document.getElementById('xp-text');
+
+      const playAreaEl = document.getElementById('play-area');
+      const gridFrameEl = document.getElementById('grid-frame');
+      const gridEl = document.getElementById('grid');
+      const fxLayerEl = document.getElementById('fx-layer');
+      const freezeBadgeEl = document.getElementById('freeze-badge');
+      const freezeTimerTextEl = document.getElementById('freeze-timer-text');
+      const eagleBadgeEl = document.getElementById('eagle-badge');
+      const eagleTimerTextEl = document.getElementById('eagle-timer-text');
+
+      const startOverlayEl = document.getElementById('start-overlay');
+      const endOverlayEl = document.getElementById('end-overlay');
+      const endTitleEl = document.getElementById('end-title');
+      const endReasonEl = document.getElementById('end-reason');
+      const statTimeEl = document.getElementById('stat-time');
+      const statLevelEl = document.getElementById('stat-level');
+      const statKillsEl = document.getElementById('stat-kills');
+      const btnStart = document.getElementById('btn-start');
+      const btnRestart = document.getElementById('btn-restart');
+
+      // --- STATE ---
+      let state = null;
+      let cellEls = [];
+      let heroCellEl = null;
+      let heroLevelEl = null;
+      let rafId = null;
+      let lastFrameTime = 0;
+      let finalPhaseBannerTimeout = null;
+
+      // --- GRID SIZING (9x7 Square Cells Fit) ---
+      function resizeGrid() {
+        const rect = playAreaEl.getBoundingClientRect();
+        const pad = 16;
+        const availW = rect.width - pad;
+        const availH = rect.height - pad;
+
+        const overheadW = 15 + (GRID_COLS - 1) * 4;
+        const overheadH = 15 + (GRID_ROWS - 1) * 4;
+
+        const cellSize = Math.max(
+          20,
+          Math.floor(Math.min((availW - overheadW) / GRID_COLS, (availH - overheadH) / GRID_ROWS))
+        );
+
+        gridFrameEl.style.width = `${cellSize * GRID_COLS + overheadW}px`;
+        gridFrameEl.style.height = `${cellSize * GRID_ROWS + overheadH}px`;
+      }
+
+      if (window.ResizeObserver) {
+        const resizeObserver = new ResizeObserver(resizeGrid);
+        resizeObserver.observe(playAreaEl);
+      }
+      window.addEventListener('resize', resizeGrid);
+
+      // --- BUILD GRID DOM ---
+      function buildGridDOM() {
+        gridEl.innerHTML = '';
+        cellEls = [];
+        const tapEvent = window.PointerEvent ? 'pointerdown' : 'touchstart';
+
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.index = i;
+
+          if (i === CENTER_INDEX) {
+            cell.classList.add('protagonist');
+            const tag = document.createElement('span');
+            tag.className = 'hero-tag';
+            tag.textContent = 'LVL';
+            const lvl = document.createElement('span');
+            lvl.className = 'hero-lvl';
+            lvl.textContent = '1';
+            cell.appendChild(tag);
+            cell.appendChild(lvl);
+            heroCellEl = cell;
+            heroLevelEl = lvl;
+          } else {
+            cell.addEventListener(tapEvent, (e) => {
+              e.preventDefault();
+              handleCellTap(i);
+            }, { passive: false });
+          }
+
+          gridEl.appendChild(cell);
+          cellEls.push(cell);
+        }
+      }
+
+      // --- HELPERS ---
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      function randFloat(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function shuffleArray(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function formatLevel(lv) {
+        return lv >= MAX_LEVEL ? 'MAX' : String(lv);
+      }
+
+      function getTierClass(lv) {
+        if (lv >= MAX_LEVEL) return 'tier-max';
+        if (lv >= 90) return 'tier-90';
+        if (lv >= 80) return 'tier-80';
+        if (lv >= 70) return 'tier-70';
+        if (lv >= 60) return 'tier-60';
+        if (lv >= 50) return 'tier-50';
+        if (lv >= 40) return 'tier-40';
+        if (lv >= 30) return 'tier-30';
+        if (lv >= 20) return 'tier-20';
+        if (lv >= 10) return 'tier-10';
+        return 'tier-1';
+      }
+
+      function getTierColor(lv) {
+        if (lv >= MAX_LEVEL) return '#FFD700';
+        if (lv >= 90) return '#FF3B30';
+        if (lv >= 80) return '#991B1B';
+        if (lv >= 70) return '#EF4444';
+        if (lv >= 60) return '#EA580C';
+        if (lv >= 50) return '#FACC15';
+        if (lv >= 40) return '#DB2777';
+        if (lv >= 30) return '#7C3AED';
+        if (lv >= 20) return '#2563EB';
+        if (lv >= 10) return '#0D9488';
+        return '#64748B';
+      }
+
+      function formatTime(sec) {
+        const mins = Math.floor(sec / 60);
+        const rem = sec % 60;
+        const mStr = String(mins).padStart(2, '0');
+        const sStr = rem.toFixed(1).padStart(4, '0');
+        return `${mStr}:${sStr}`;
+      }
+
+      // --- PHASE BANNERS ---
+      function showBanner(text, typeClass, durationMs = 0) {
+        if (finalPhaseBannerTimeout) {
+          clearTimeout(finalPhaseBannerTimeout);
+          finalPhaseBannerTimeout = null;
+        }
+        phaseBannerEl.textContent = text;
+        phaseBannerEl.className = `visible ${typeClass}`;
+        if (durationMs > 0) {
+          finalPhaseBannerTimeout = setTimeout(() => {
+            if (state && !state.clearBoardPhase) {
+              phaseBannerEl.classList.remove('visible');
+            }
+          }, durationMs);
+        }
+      }
+
+      function hideBanner() {
+        if (finalPhaseBannerTimeout) {
+          clearTimeout(finalPhaseBannerTimeout);
+          finalPhaseBannerTimeout = null;
+        }
+        phaseBannerEl.className = '';
+      }
+
+      // --- XP & LEVEL FORMULA ---
+      function getXpNeeded(level) {
+        return Math.round(24 + level * 0.30);
+      }
+
+      function onLevelIncreased(prevLevel) {
+        if (prevLevel < FINAL_PHASE_LEVEL && state.playerLevel >= FINAL_PHASE_LEVEL && state.playerLevel < MAX_LEVEL) {
+          enterFinalPhase();
+        }
+        if (state.playerLevel >= MAX_LEVEL && !state.clearBoardPhase) {
+          enterClearBoardPhase();
+        }
+        syncEagleEyeHighlights();
+      }
+
+      function enterFinalPhase() {
+        if (state.finalPhaseTriggered || state.clearBoardPhase) return;
+        state.finalPhaseTriggered = true;
+        appEl.classList.add('final-phase');
+        showBanner('FINAL PHASE!', 'banner-final', 2600);
+      }
+
+      function enterClearBoardPhase() {
+        state.clearBoardPhase = true;
+        state.xp = 0;
+        appEl.classList.remove('final-phase');
+        gridFrameEl.classList.add('clear-board-active');
+        showBanner('MAX LEVEL! CLEAR THE BOARD!', 'banner-clear', 0);
+        updateAllUI();
+
+        if (getRemainingBoardTargetsCount() === 0) {
+          endGame(true, 'You reached MAX level and cleared the entire board!');
+        }
+      }
+
+      function grantXp(amount) {
+        if (amount <= 0 || state.status !== 'playing' || state.playerLevel >= MAX_LEVEL) return;
+        state.xp += amount;
+
+        const prevLevel = state.playerLevel;
+        let leveledUp = false;
+
+        while (state.playerLevel < MAX_LEVEL) {
+          const needed = getXpNeeded(state.playerLevel);
+          if (state.xp >= needed) {
+            state.xp -= needed;
+            state.playerLevel += 1;
+            leveledUp = true;
+
+            if (state.playerLevel >= MAX_LEVEL) {
+              state.xp = 0;
+              break;
+            }
+          } else {
+            break;
+          }
+        }
+
+        if (leveledUp) {
+          playerLevelBadgeEl.classList.remove('level-pop');
+          void playerLevelBadgeEl.offsetWidth;
+          playerLevelBadgeEl.classList.add('level-pop');
+          setTimeout(() => playerLevelBadgeEl.classList.remove('level-pop'), 240);
+          spawnFloatingText(
+            CENTER_INDEX,
+            state.playerLevel >= MAX_LEVEL ? 'MAX!' : `LVL ${state.playerLevel}!`,
+            'bonus-fx'
+          );
+          onLevelIncreased(prevLevel);
+        }
+      }
+
+      function grantInstantLevelUp() {
+        if (state.playerLevel >= MAX_LEVEL) return;
+        const prevLevel = state.playerLevel;
+        const oldNeeded = getXpNeeded(prevLevel);
+        const xpRatio = oldNeeded > 0 ? (state.xp / oldNeeded) : 0;
+
+        state.playerLevel += 1;
+        if (state.playerLevel >= MAX_LEVEL) {
+          state.xp = 0;
+        } else {
+          const newNeeded = getXpNeeded(state.playerLevel);
+          state.xp = Math.min(newNeeded - 1, Math.round(xpRatio * newNeeded));
+        }
+
+        playerLevelBadgeEl.classList.remove('level-pop');
+        void playerLevelBadgeEl.offsetWidth;
+        playerLevelBadgeEl.classList.add('level-pop');
+        setTimeout(() => playerLevelBadgeEl.classList.remove('level-pop'), 240);
+        spawnFloatingText(
+          CENTER_INDEX,
+          state.playerLevel >= MAX_LEVEL ? 'MAX!' : `LVL ${state.playerLevel}!`,
+          'bonus-fx'
+        );
+
+        onLevelIncreased(prevLevel);
+      }
+
+      // --- STATE CREATION & RESET ---
+      function createInitialState() {
+        return {
+          status: 'idle',
+          lives: 3,
+          playerLevel: 1,
+          xp: 0,
+          totalTime: 0,
+          activeTime: 0,
+          spawnTimer: 0,
+          freezeTimer: 0,
+          eagleEyeTimer: 0,
+          bonusSpawnTimer: randFloat(BONUS_SPAWN_MIN, BONUS_SPAWN_MAX),
+          finalPhaseTriggered: false,
+          finalPhaseWhiteBlocksSpawned: 0,
+          finalPhaseBlockTimer: FINAL_WHITE_BLOCK_INTERVAL,
+          clearBoardPhase: false,
+          enemiesKilled: 0,
+          cellLastTapTime: new Array(TOTAL_CELLS).fill(-Infinity),
+          grid: new Array(TOTAL_CELLS).fill(null)
+        };
+      }
+
+      function clearGridCells() {
+        fxLayerEl.innerHTML = '';
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          cellEls[i].classList.remove('eagle-target');
+          if (i !== CENTER_INDEX) {
+            cellEls[i].innerHTML = '';
+          }
+        }
+      }
+
+      function resetGame() {
+        state = createInitialState();
+        clearGridCells();
+        hideBanner();
+        appEl.classList.remove('final-phase');
+        gridFrameEl.classList.remove('danger-active', 'freeze-active', 'clear-board-active');
+        timerIndicatorEl.classList.remove('frozen');
+        freezeBadgeEl.classList.remove('visible');
+        eagleBadgeEl.classList.remove('visible');
+        updateAllUI();
+      }
+
+      function prePopulateGrid() {
+        const initialLevels = [1, 1, 1, 1, 2, 2, 2, 3, 3, 4];
+        const emptyIndices = getTrulyEmptyIndices();
+
+        for (let i = 0; i < initialLevels.length; i++) {
+          if (emptyIndices.length === 0) break;
+          const pickPos = Math.floor(Math.random() * emptyIndices.length);
+          const cellIndex = emptyIndices.splice(pickPos, 1)[0];
+          placeEnemyAt(cellIndex, initialLevels[i]);
+        }
+      }
+
+      function startGame() {
+        resetGame();
+        state.status = 'playing';
+        prePopulateGrid();
+        syncDangerState();
+        updateAllUI();
+
+        startOverlayEl.classList.add('hidden');
+        endOverlayEl.classList.add('hidden');
+        lastFrameTime = performance.now();
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(gameLoop);
+      }
+
+      function endGame(won, reasonText) {
+        if (state.status !== 'playing') return;
+        state.status = won ? 'won' : 'lost';
+
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+
+        endTitleEl.textContent = won ? 'VICTORY!' : 'GAME OVER';
+        endTitleEl.className = `overlay-title ${won ? 'title-win' : 'title-lose'}`;
+        endReasonEl.textContent = reasonText;
+
+        statTimeEl.textContent = formatTime(state.totalTime);
+        statLevelEl.textContent = formatLevel(state.playerLevel);
+        statKillsEl.textContent = String(state.enemiesKilled);
+
+        btnRestart.className = `cta-btn ${won ? 'win-btn' : ''}`;
+        endOverlayEl.classList.remove('hidden');
+      }
+
+      // --- GRID QUERIES ---
+      function getOccupiedForDangerCount() {
+        let count = 0;
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const item = state.grid[i];
+          if (item && (item.type === 'enemy' || item.type === 'white_block')) {
+            count++;
+          }
+        }
+        return count;
+      }
+
+      function getRemainingBoardTargetsCount() {
+        let count = 0;
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const item = state.grid[i];
+          if (item && (item.type === 'enemy' || item.type === 'white_block')) {
+            count++;
+          }
+        }
+        return count;
+      }
+
+      function isCellKillable(item) {
+        if (!item) return false;
+        if (item.type === 'enemy') {
+          return item.level <= state.playerLevel;
+        }
+        if (item.type === 'white_block') {
+          return state.clearBoardPhase;
+        }
+        return false;
+      }
+
+      function getKillableTargetIndices() {
+        const list = [];
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          if (isCellKillable(state.grid[i])) {
+            list.push(i);
+          }
+        }
+        return list;
+      }
+
+      function getTrulyEmptyIndices() {
+        const list = [];
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          if (i !== CENTER_INDEX && state.grid[i] === null) {
+            list.push(i);
+          }
+        }
+        return list;
+      }
+
+      function getBonusItemIndices() {
+        const list = [];
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const item = state.grid[i];
+          if (item && item.type === 'bonus') {
+            list.push(i);
+          }
+        }
+        return list;
+      }
+
+      // --- PLACEMENT ---
+      function placeEnemyAt(cellIndex, level) {
+        const enemyEl = document.createElement('div');
+        enemyEl.className = `enemy ${getTierClass(level)}`;
+        enemyEl.textContent = formatLevel(level);
+
+        state.grid[cellIndex] = {
+          type: 'enemy',
+          level,
+          el: enemyEl
+        };
+
+        cellEls[cellIndex].innerHTML = '';
+        cellEls[cellIndex].appendChild(enemyEl);
+      }
+
+      function placeWhiteBlockAt(cellIndex) {
+        const blockEl = document.createElement('div');
+        blockEl.className = 'white-block';
+
+        state.grid[cellIndex] = {
+          type: 'white_block',
+          el: blockEl
+        };
+
+        cellEls[cellIndex].innerHTML = '';
+        cellEls[cellIndex].classList.remove('eagle-target');
+        cellEls[cellIndex].appendChild(blockEl);
+      }
+
+      function placeBonusAt(cellIndex, kind, lifetime) {
+        const iconMap = {
+          heart: '❤️',
+          freeze: '❄️',
+          lightning: '⚡',
+          eagle: '👁️',
+          levelup: '⭐',
+          skull: '💀'
+        };
+
+        const wrapper = document.createElement('div');
+        wrapper.className = `bonus-item bonus-${kind}`;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'bonus-ring-svg');
+        svg.setAttribute('viewBox', '0 0 40 40');
+
+        const bgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        bgRect.setAttribute('class', 'bonus-ring-bg');
+        bgRect.setAttribute('x', '2');
+        bgRect.setAttribute('y', '2');
+        bgRect.setAttribute('width', '36');
+        bgRect.setAttribute('height', '36');
+        bgRect.setAttribute('rx', '6');
+
+        const fgRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        fgRect.setAttribute('class', 'bonus-ring-fg');
+        fgRect.setAttribute('x', '2');
+        fgRect.setAttribute('y', '2');
+        fgRect.setAttribute('width', '36');
+        fgRect.setAttribute('height', '36');
+        fgRect.setAttribute('rx', '6');
+        fgRect.setAttribute('pathLength', '100');
+
+        svg.appendChild(bgRect);
+        svg.appendChild(fgRect);
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'bonus-icon';
+        iconSpan.textContent = iconMap[kind];
+
+        wrapper.appendChild(svg);
+        wrapper.appendChild(iconSpan);
+
+        if (kind === 'levelup') {
+          const sub = document.createElement('span');
+          sub.className = 'bonus-sub';
+          sub.textContent = '+1 LV';
+          wrapper.appendChild(sub);
+        }
+
+        state.grid[cellIndex] = {
+          type: 'bonus',
+          kind,
+          remaining: lifetime,
+          maxLifetime: lifetime,
+          ringEl: fgRect
+        };
+
+        cellEls[cellIndex].innerHTML = '';
+        cellEls[cellIndex].classList.remove('eagle-target');
+        cellEls[cellIndex].appendChild(wrapper);
+      }
+
+      // --- SWARM SPAWNING LOGIC ---
+      function getCurrentSwarmRule() {
+        const t = state.activeTime;
+        if (t < 30) return { count: 3, interval: 2.4 };
+        if (t < 90) return { count: 3, interval: 2.0 };
+        if (t < 150) return { count: 4, interval: 2.2 };
+        return { count: 4, interval: 1.8 };
+      }
+
+      function generateSwarmLevels(swarmSize) {
+        const timeCurveLv = Math.min(99, Math.floor(1 + state.activeTime * 0.43));
+        const curveLv = Math.min(timeCurveLv, state.playerLevel + 2);
+        const levels = [
+          randInt(Math.max(1, curveLv - 4), Math.max(1, curveLv - 1)),
+          randInt(Math.max(1, curveLv - 1), Math.min(MAX_LEVEL, curveLv + 2)),
+          randInt(Math.min(MAX_LEVEL, curveLv + 2), Math.min(MAX_LEVEL, curveLv + 6))
+        ];
+
+        if (swarmSize >= 4) {
+          levels.push(randInt(Math.max(1, curveLv - 2), Math.min(MAX_LEVEL, curveLv + 4)));
+        }
+        return levels;
+      }
+
+      function spawnSwarm(swarmSize) {
+        if (state.clearBoardPhase) return;
+
+        const emptyCells = getTrulyEmptyIndices();
+        const bonusCells = getBonusItemIndices();
+        const availableForEnemies = emptyCells.length + bonusCells.length;
+
+        if (availableForEnemies === 0) {
+          endGame(false, 'No free cells left on the grid when enemies spawned.');
+          return;
+        }
+
+        const levels = generateSwarmLevels(swarmSize);
+        const toSpawn = Math.min(swarmSize, availableForEnemies);
+
+        for (let i = 0; i < toSpawn; i++) {
+          let cellIndex;
+          if (emptyCells.length > 0) {
+            const pick = Math.floor(Math.random() * emptyCells.length);
+            cellIndex = emptyCells.splice(pick, 1)[0];
+          } else {
+            const pick = Math.floor(Math.random() * bonusCells.length);
+            cellIndex = bonusCells.splice(pick, 1)[0];
+          }
+
+          placeEnemyAt(cellIndex, levels[i]);
+        }
+
+        syncDangerState();
+        syncEagleEyeHighlights();
+      }
+
+      // --- GRID BONUS SPAWNING ---
+      function pickBonusKindAndLifetime() {
+        const r = Math.random();
+        if (r < 0.15) return { kind: 'freeze', lifetime: BONUS_INSTANT_LIFETIME };
+        if (r < 0.30) return { kind: 'lightning', lifetime: BONUS_INSTANT_LIFETIME };
+        if (r < 0.45) return { kind: 'eagle', lifetime: BONUS_INSTANT_LIFETIME };
+        if (r < 0.50) return { kind: 'heart', lifetime: BONUS_HEART_LIFETIME };
+        if (r < 0.55) return { kind: 'levelup', lifetime: BONUS_LEVELUP_LIFETIME };
+        return { kind: 'skull', lifetime: BONUS_SKULL_LIFETIME };
+      }
+
+      function spawnGridBonus() {
+        if (state.clearBoardPhase) return;
+        const emptyCells = getTrulyEmptyIndices();
+        if (emptyCells.length === 0) return;
+
+        let { kind, lifetime } = pickBonusKindAndLifetime();
+        let targetPool = emptyCells;
+
+        if (kind === 'skull') {
+          const safeForSkull = emptyCells.filter(
+            (idx) => (state.totalTime - state.cellLastTapTime[idx]) > SKULL_SAFE_TAP_WINDOW
+          );
+          if (safeForSkull.length > 0) {
+            targetPool = safeForSkull;
+          } else {
+            const safeKinds = [
+              { kind: 'freeze', lifetime: BONUS_INSTANT_LIFETIME },
+              { kind: 'lightning', lifetime: BONUS_INSTANT_LIFETIME },
+              { kind: 'eagle', lifetime: BONUS_INSTANT_LIFETIME },
+              { kind: 'heart', lifetime: BONUS_HEART_LIFETIME }
+            ];
+            const picked = safeKinds[Math.floor(Math.random() * safeKinds.length)];
+            kind = picked.kind;
+            lifetime = picked.lifetime;
+          }
+        }
+
+        const cellIndex = targetPool[Math.floor(Math.random() * targetPool.length)];
+        placeBonusAt(cellIndex, kind, lifetime);
+      }
+
+      // --- FINAL PHASE WHITE BLOCK SPAWNING ---
+      function spawnFinalPhaseWhiteBlock() {
+        if (state.clearBoardPhase) return;
+        if (state.finalPhaseWhiteBlocksSpawned >= MAX_FINAL_WHITE_BLOCKS) return;
+
+        const emptyCells = getTrulyEmptyIndices();
+        if (emptyCells.length === 0) return;
+
+        const cellIndex = emptyCells[Math.floor(Math.random() * emptyCells.length)];
+        placeWhiteBlockAt(cellIndex);
+        state.finalPhaseWhiteBlocksSpawned += 1;
+        spawnDeathBurst(cellIndex, '#ffffff');
+        syncDangerState();
+      }
+
+      // --- VISUAL FEEDBACK ---
+      function spawnFloatingText(cellIndex, text, extraClass = '') {
+        const cellRect = cellEls[cellIndex].getBoundingClientRect();
+        const frameRect = gridFrameEl.getBoundingClientRect();
+
+        const x = cellRect.left - frameRect.left + cellRect.width / 2;
+        const y = cellRect.top - frameRect.top + cellRect.height / 2;
+
+        const el = document.createElement('div');
+        el.className = `float-text ${extraClass}`;
+        el.textContent = text;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        fxLayerEl.appendChild(el);
+
+        el.addEventListener('animationend', () => el.remove(), { once: true });
+        setTimeout(() => { if (el.parentNode) el.remove(); }, 800);
+      }
+
+      function spawnDeathBurst(cellIndex, color) {
+        const cellRect = cellEls[cellIndex].getBoundingClientRect();
+        const frameRect = gridFrameEl.getBoundingClientRect();
+
+        const burst = document.createElement('div');
+        burst.className = 'death-burst';
+        burst.style.left = `${cellRect.left - frameRect.left}px`;
+        burst.style.top = `${cellRect.top - frameRect.top}px`;
+        burst.style.width = `${cellRect.width}px`;
+        burst.style.height = `${cellRect.height}px`;
+        burst.style.background = color;
+        fxLayerEl.appendChild(burst);
+
+        burst.addEventListener('animationend', () => burst.remove(), { once: true });
+        setTimeout(() => { if (burst.parentNode) burst.remove(); }, 300);
+      }
+
+      function triggerDamageFlash() {
+        damageFlashEl.classList.add('active');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            damageFlashEl.classList.remove('active');
+          });
+        });
+      }
+
+      function triggerLightningFlash() {
+        lightningFlashEl.classList.add('active');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            lightningFlashEl.classList.remove('active');
+          });
+        });
+      }
+
+      function triggerBlockShake(el) {
+        if (!el) return;
+        el.classList.remove('shake');
+        void el.offsetWidth;
+        el.classList.add('shake');
+      }
+
+      // --- EAGLE EYE HIGHLIGHT SYNC ---
+      function syncEagleEyeHighlights() {
+        const active = state && state.eagleEyeTimer > 0;
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          if (i === CENTER_INDEX) continue;
+          const shouldHighlight = active && isCellKillable(state.grid[i]);
+          cellEls[i].classList.toggle('eagle-target', shouldHighlight);
+        }
+      }
+
+      // --- KILL & XP LOGIC ---
+      function computeXpForEnemy(level) {
+        const diff = state.playerLevel - level;
+        let riskFactor;
+        if (diff <= 1) {
+          riskFactor = 1.0;
+        } else if (diff <= 3) {
+          riskFactor = 0.75;
+        } else if (diff <= 6) {
+          riskFactor = 0.5;
+        } else {
+          riskFactor = 0.25;
+        }
+        return Math.max(1, Math.round(13 * riskFactor));
+      }
+
+      function eliminateTargetInternal(index, { isLightning = false } = {}) {
+        const item = state.grid[index];
+        if (!item) return;
+
+        let xpGained = 0;
+        let burstColor = '#ffffff';
+
+        if (item.type === 'enemy') {
+          xpGained = computeXpForEnemy(item.level);
+          burstColor = isLightning ? '#ffea00' : getTierColor(item.level);
+          state.enemiesKilled += 1;
+        } else if (item.type === 'white_block') {
+          burstColor = isLightning ? '#ffea00' : '#ffffff';
+          state.enemiesKilled += 1;
+        }
+
+        state.grid[index] = null;
+        cellEls[index].innerHTML = '';
+        cellEls[index].classList.remove('eagle-target');
+
+        spawnDeathBurst(index, burstColor);
+
+        if (item.type === 'enemy' && state.playerLevel < MAX_LEVEL) {
+          spawnFloatingText(
+            index,
+            isLightning ? `⚡ +${xpGained} XP` : `+${xpGained} XP`,
+            isLightning ? 'lightning-fx' : ''
+          );
+          grantXp(xpGained);
+        } else if (isLightning) {
+          spawnFloatingText(index, '⚡ CLEARED', 'lightning-fx');
+        }
+      }
+
+      function checkVictoryAfterElimination() {
+        if (state.status !== 'playing') return;
+        if (state.clearBoardPhase && getRemainingBoardTargetsCount() === 0) {
+          endGame(true, 'You reached MAX level and cleared the entire board!');
+        }
+      }
+
+      // --- INSTANT POWER-UP EFFECTS ---
+      function activateFreezeEffect() {
+        state.freezeTimer += FREEZE_DURATION;
+        spawnFloatingText(CENTER_INDEX, '❄️ FROZEN +5s!', 'freeze-fx');
+        updateAllUI();
+      }
+
+      function activateLightningEffect() {
+        const killable = getKillableTargetIndices();
+        if (killable.length === 0) return 0;
+
+        shuffleArray(killable);
+        const targets = killable.slice(0, LIGHTNING_MAX_TARGETS);
+
+        triggerLightningFlash();
+
+        for (const idx of targets) {
+          if (state.status !== 'playing') break;
+          eliminateTargetInternal(idx, { isLightning: true });
+        }
+
+        if (state.status === 'playing') {
+          syncDangerState();
+          syncEagleEyeHighlights();
+          updateAllUI();
+          checkVictoryAfterElimination();
+        }
+
+        return targets.length;
+      }
+
+      function activateEagleEyeEffect() {
+        state.eagleEyeTimer += EAGLE_EYE_DURATION;
+        syncEagleEyeHighlights();
+        spawnFloatingText(CENTER_INDEX, '👁️ EAGLE EYE!', 'eagle-fx');
+        updateAllUI();
+      }
+
+      // --- INTERACTION: CELL TAP ---
+      function handleBonusTap(index, item) {
+        state.grid[index] = null;
+        cellEls[index].innerHTML = '';
+
+        if (item.kind === 'freeze') {
+          spawnDeathBurst(index, '#00e5ff');
+          activateFreezeEffect();
+        } else if (item.kind === 'lightning') {
+          spawnDeathBurst(index, '#ffd600');
+          const struck = activateLightningEffect();
+          if (struck === 0) {
+            spawnFloatingText(index, 'NO TARGETS!', 'error-fx');
+          }
+        } else if (item.kind === 'eagle') {
+          spawnDeathBurst(index, '#00e676');
+          activateEagleEyeEffect();
+        } else if (item.kind === 'heart') {
+          spawnDeathBurst(index, '#ff2e63');
+          if (state.lives < MAX_LIVES) {
+            state.lives += 1;
+            spawnFloatingText(index, '+1 ❤️', 'bonus-fx');
+          } else if (state.playerLevel < MAX_LEVEL) {
+            const bonusXp = Math.round(getXpNeeded(state.playerLevel) * 0.25);
+            spawnFloatingText(index, `+${bonusXp} XP`, 'bonus-fx');
+            grantXp(bonusXp);
+          } else {
+            spawnFloatingText(index, 'FULL ❤️', 'bonus-fx');
+          }
+        } else if (item.kind === 'levelup') {
+          spawnDeathBurst(index, '#ffd700');
+          spawnFloatingText(index, '⭐ +1 LVL!', 'bonus-fx');
+          grantInstantLevelUp();
+        } else if (item.kind === 'skull') {
+          triggerDamageFlash();
+          placeWhiteBlockAt(index);
+          spawnDeathBurst(index, '#ff1744');
+          spawnFloatingText(index, '💀 LOCKED!', 'error-fx');
+          syncDangerState();
+        }
+
+        if (state.status === 'playing') {
+          updateAllUI();
+          checkVictoryAfterElimination();
+        }
+      }
+
+      function handleCellTap(index) {
+        if (!state || state.status !== 'playing') return;
+        if (index === CENTER_INDEX) return;
+
+        state.cellLastTapTime[index] = state.totalTime;
+
+        const item = state.grid[index];
+        if (!item) return;
+
+        if (item.type === 'bonus') {
+          handleBonusTap(index, item);
+          return;
+        }
+
+        if (isCellKillable(item)) {
+          eliminateTargetInternal(index, { isLightning: false });
+          if (state.status !== 'playing') return;
+
+          syncDangerState();
+          syncEagleEyeHighlights();
+          updateAllUI();
+          checkVictoryAfterElimination();
+        } else {
+          if (item.type === 'white_block') {
+            triggerBlockShake(item.el);
+            spawnFloatingText(index, 'BLOCKED!', 'error-fx');
+            return;
+          }
+
+          state.lives -= 1;
+
+          triggerDamageFlash();
+          triggerBlockShake(item.el);
+          spawnFloatingText(index, '-1 ❤️', 'error-fx');
+
+          updateAllUI();
+
+          if (state.lives <= 0) {
+            endGame(false, 'You ran out of lives.');
+          }
+        }
+      }
+
+      // --- DANGER BORDER SYNC ---
+      function syncDangerState() {
+        const occupiedCount = getOccupiedForDangerCount();
+        gridFrameEl.classList.toggle('danger-active', occupiedCount >= DANGER_THRESHOLD);
+      }
+
+      // --- UI UPDATES ---
+      function updateHeaderUI() {
+        let heartsHTML = '';
+        for (let i = 0; i < MAX_LIVES; i++) {
+          heartsHTML += i < state.lives
+            ? '<span class="heart">♥</span>'
+            : '<span class="heart lost">♥</span>';
+        }
+        livesContainerEl.innerHTML = heartsHTML;
+
+        const isMax = state.playerLevel >= MAX_LEVEL;
+        const lvlStr = formatLevel(state.playerLevel);
+        headerLevelValEl.textContent = lvlStr;
+        heroLevelEl.textContent = lvlStr;
+        heroLevelEl.classList.toggle('is-max', isMax);
+        heroCellEl.classList.toggle('is-max', isMax);
+        playerLevelBadgeEl.classList.toggle('is-max', isMax);
+
+        if (isMax) {
+          xpFillEl.style.width = '100%';
+          xpTextEl.textContent = 'MAX';
+        } else {
+          const needed = getXpNeeded(state.playerLevel);
+          const pct = Math.min(100, (state.xp / needed) * 100);
+          xpFillEl.style.width = `${pct}%`;
+          xpTextEl.textContent = `${state.xp} / ${needed}`;
+        }
+      }
+
+      function updateTimersUI() {
+        headerTimerValEl.textContent = formatTime(state.totalTime);
+
+        if (state.freezeTimer > 0) {
+          gridFrameEl.classList.add('freeze-active');
+          timerIndicatorEl.classList.add('frozen');
+          freezeBadgeEl.classList.add('visible');
+          freezeTimerTextEl.textContent = `${state.freezeTimer.toFixed(1)}s`;
+        } else {
+          gridFrameEl.classList.remove('freeze-active');
+          timerIndicatorEl.classList.remove('frozen');
+          freezeBadgeEl.classList.remove('visible');
+        }
+
+        if (state.eagleEyeTimer > 0) {
+          eagleBadgeEl.classList.add('visible');
+          eagleTimerTextEl.textContent = `${state.eagleEyeTimer.toFixed(1)}s`;
+        } else {
+          eagleBadgeEl.classList.remove('visible');
+        }
+      }
+
+      function updateAllUI() {
+        updateHeaderUI();
+        updateTimersUI();
+      }
+
+      // --- MAIN GAME LOOP ---
+      function gameLoop(now) {
+        if (!state || state.status !== 'playing') return;
+
+        const rawDt = (now - lastFrameTime) / 1000;
+        lastFrameTime = now;
+        const dt = Math.min(Math.max(rawDt, 0), 0.1);
+
+        state.totalTime += dt;
+
+        if (state.eagleEyeTimer > 0) {
+          state.eagleEyeTimer = Math.max(0, state.eagleEyeTimer - dt);
+          if (state.eagleEyeTimer === 0) {
+            syncEagleEyeHighlights();
+          }
+        }
+
+        for (let i = 0; i < TOTAL_CELLS; i++) {
+          const item = state.grid[i];
+          if (item && item.type === 'bonus') {
+            item.remaining -= dt;
+            if (item.remaining <= 0) {
+              state.grid[i] = null;
+              cellEls[i].innerHTML = '';
+            } else {
+              const offset = (1 - item.remaining / item.maxLifetime) * 100;
+              item.ringEl.style.strokeDashoffset = offset.toFixed(2);
+            }
+          }
+        }
+
+        if (!state.clearBoardPhase) {
+          state.bonusSpawnTimer -= dt;
+          if (state.bonusSpawnTimer <= 0) {
+            state.bonusSpawnTimer = randFloat(BONUS_SPAWN_MIN, BONUS_SPAWN_MAX);
+            spawnGridBonus();
+          }
+        }
+
+        if (state.freezeTimer > 0) {
+          state.freezeTimer = Math.max(0, state.freezeTimer - dt);
+        } else if (!state.clearBoardPhase) {
+          state.activeTime += dt;
+          state.spawnTimer += dt;
+
+          const rule = getCurrentSwarmRule();
+          if (state.spawnTimer >= rule.interval) {
+            state.spawnTimer -= rule.interval;
+            spawnSwarm(rule.count);
+            if (state.status !== 'playing') return;
+          }
+
+          if (state.playerLevel >= FINAL_PHASE_LEVEL && state.playerLevel < MAX_LEVEL) {
+            if (state.finalPhaseWhiteBlocksSpawned < MAX_FINAL_WHITE_BLOCKS) {
+              state.finalPhaseBlockTimer -= dt;
+              if (state.finalPhaseBlockTimer <= 0) {
+                state.finalPhaseBlockTimer += FINAL_WHITE_BLOCK_INTERVAL;
+                spawnFinalPhaseWhiteBlock();
+              }
+            }
+          }
+        }
+
+        updateTimersUI();
+        rafId = requestAnimationFrame(gameLoop);
+      }
+
+      // --- START / RESTART (iOS bulletproof listeners) ---
+      function handleStartTrigger(e) {
+        if (e) e.preventDefault();
+        if (state && state.status === 'playing') return;
+        startGame();
+      }
+
+      function handleRestartTrigger(e) {
+        if (e) e.preventDefault();
+        if (endOverlayEl.classList.contains('hidden')) return;
+        startGame();
+      }
+
+      btnStart.addEventListener('pointerdown', handleStartTrigger);
+      btnStart.addEventListener('click', handleStartTrigger);
+      btnRestart.addEventListener('pointerdown', handleRestartTrigger);
+      btnRestart.addEventListener('click', handleRestartTrigger);
+
+      document.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+      }, { passive: false });
+
+      // --- BOOT ---
+      buildGridDOM();
+      resizeGrid();
+      resetGame();
+    })();
+  </script>
+</body>
+</html>
